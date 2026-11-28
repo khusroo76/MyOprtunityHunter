@@ -16,22 +16,6 @@ internal static class Program
     private const string ProblemRadarChoice = "1";
     private const string ProposalChoice = "2";
 
-    private static readonly string[] RadarIndustries =
-    {
-        "BFSI",
-        "Retail/QSR",
-        "Supply chain",
-        "Enterprise IT modernization",
-    };
-
-    private static readonly string[] RadarRegions =
-    {
-        "India",
-        "UAE",
-        "KSA",
-    };
-
-
     /// <summary>
     /// Loads the configuration, shows the module menu, and runs the module the user picks.
     /// </summary>
@@ -71,7 +55,7 @@ internal static class Program
         using var deepSeekClient = new DeepSeekClient(config.DeepSeekApiKey);
 
         return module == ProblemRadarChoice
-            ? await RunProblemRadarAsync(deepSeekClient)
+            ? await RunProblemRadarAsync(deepSeekClient, config)
             : await RunProposalFlowAsync(deepSeekClient, config, args);
     }
 
@@ -129,11 +113,21 @@ internal static class Program
 
         var proposalService = new ProposalService();
 
+        // The lists in appsettings.json drive the prompt, so editing the configuration changes what the agent
+        // hunts for: the first region is the home market, and one job site is sampled per run.
+        string homeMarket = config.Regions[0];
+        string jobSite = config.JobSites[Random.Shared.Next(config.JobSites.Length)];
+        Console.WriteLine($"Job site: {jobSite} (simulated brief: no live search yet)");
+        Console.WriteLine($"Market: {homeMarket}");
+        Console.WriteLine($"Domains: {string.Join(", ", config.Industries)}");
+        Console.WriteLine();
+
         // Step 2: hunt one opportunity.
         string opportunityBrief;
         try
         {
-            opportunityBrief = await deepSeekClient.ChatAsync(proposalService.BuildOpportunityPrompt());
+            opportunityBrief = await deepSeekClient.ChatAsync(
+                proposalService.BuildOpportunityPrompt(config.Industries, homeMarket, jobSite));
         }
         catch (Exception ex)
         {
@@ -372,23 +366,27 @@ internal static class Program
     }
 
     /// <summary>
-    /// Runs the Problem Radar: asks for an industry and region, searches DeepSeek for evidence-backed problems,
-    /// prints them, and writes the Markdown file into <c>./output</c>.
+    /// Runs the Problem Radar: asks for an industry and region from the configured lists, searches DeepSeek for
+    /// evidence-backed problems, prints them, and writes the Markdown file into <c>./output</c>.
     /// </summary>
     /// <param name="deepSeekClient">The client used for the research prompt.</param>
+    /// <param name="config">
+    /// The loaded configuration; <see cref="AppConfig.Industries"/> and <see cref="AppConfig.Regions"/> become the
+    /// numbered menu options.
+    /// </param>
     /// <returns>
     /// 0 when the Markdown file was written; 1 when the search failed or nothing verifiable came back.
     /// </returns>
-    private static async Task<int> RunProblemRadarAsync(DeepSeekClient deepSeekClient)
+    private static async Task<int> RunProblemRadarAsync(DeepSeekClient deepSeekClient, AppConfig config)
     {
-        string? industry = PromptForChoice("Industry", RadarIndustries);
+        string? industry = PromptForChoice("Industry", config.Industries);
         if (industry is null)
         {
             Console.WriteLine("Exiting.");
             return 0;
         }
 
-        string? region = PromptForChoice("Region", RadarRegions);
+        string? region = PromptForChoice("Region", config.Regions);
         if (region is null)
         {
             Console.WriteLine("Exiting.");
@@ -499,10 +497,10 @@ internal static class Program
     /// <param name="label">The prompt label, for example <c>Industry</c>.</param>
     /// <param name="options">The numbered defaults; the first one is used when the user just presses Enter.</param>
     /// <returns>The chosen value, or <see langword="null"/> when the user quits or standard input ends.</returns>
-    private static string? PromptForChoice(string label, string[] options)
+    private static string? PromptForChoice(string label, IReadOnlyList<string> options)
     {
         Console.WriteLine($"{label}:");
-        for (int index = 0; index < options.Length; index++)
+        for (int index = 0; index < options.Count; index++)
         {
             Console.WriteLine($"  {index + 1}) {options[index]}");
         }
@@ -526,7 +524,7 @@ internal static class Program
 
             if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int selected)
                 && selected >= 1
-                && selected <= options.Length)
+                && selected <= options.Count)
             {
                 return options[selected - 1];
             }
@@ -536,7 +534,7 @@ internal static class Program
                 return value;
             }
 
-            Console.WriteLine($"[warning] Type a number from 1 to {options.Length}, or the name you want.");
+            Console.WriteLine($"[warning] Type a number from 1 to {options.Count}, or the name you want.");
         }
     }
 

@@ -22,6 +22,30 @@ public sealed record AppConfig
     /// <summary>Placeholder value shipped in <c>appsettings.example.json</c> for the client address.</summary>
     public const string ClientEmailPlaceholder = "client@example.com";
 
+    /// <summary>
+    /// The domains offered by the Problem Radar when <c>appsettings.json</c> does not configure an
+    /// <c>Industries</c> list.
+    /// </summary>
+    public static readonly string[] DefaultIndustries =
+    [
+        "BFSI",
+        "Retail/QSR",
+        "Supply chain",
+        "Enterprise IT modernization",
+    ];
+
+    /// <summary>
+    /// The markets offered by the Problem Radar when <c>appsettings.json</c> does not configure a
+    /// <c>Regions</c> list.
+    /// </summary>
+    public static readonly string[] DefaultRegions = ["India", "UAE", "KSA"];
+
+    /// <summary>
+    /// The job sites used to frame the simulated opportunity when <c>appsettings.json</c> does not configure a
+    /// <c>JobSites</c> list.
+    /// </summary>
+    public static readonly string[] DefaultJobSites = ["GeM", "CPPP", "Upwork"];
+
     /// <summary>Gets the DeepSeek API key used for chat completion calls.</summary>
     public required string DeepSeekApiKey { get; init; }
 
@@ -36,6 +60,26 @@ public sealed record AppConfig
     /// supplied per run with <c>--to</c>, a positional argument, or the interactive prompt.
     /// </summary>
     public string ClientEmail { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Gets the industries the Problem Radar offers, in display order. Comes from the optional
+    /// <c>Industries</c> array in <c>appsettings.json</c>; falls back to <see cref="DefaultIndustries"/>.
+    /// </summary>
+    public string[] Industries { get; init; } = DefaultIndustries;
+
+    /// <summary>
+    /// Gets the regions the Problem Radar offers, in display order. The first entry is also the home market used
+    /// to frame the opportunity brief. Comes from the optional <c>Regions</c> array in <c>appsettings.json</c>;
+    /// falls back to <see cref="DefaultRegions"/>.
+    /// </summary>
+    public string[] Regions { get; init; } = DefaultRegions;
+
+    /// <summary>
+    /// Gets the job sites that frame the simulated opportunity brief. Comes from the optional <c>JobSites</c>
+    /// array in <c>appsettings.json</c>; falls back to <see cref="DefaultJobSites"/>. No live search happens yet,
+    /// so a job site is a label in the prompt, not a data source.
+    /// </summary>
+    public string[] JobSites { get; init; } = DefaultJobSites;
 
     /// <summary>
     /// Loads <c>appsettings.json</c> from the current directory and validates every required value.
@@ -77,6 +121,10 @@ public sealed record AppConfig
         string gmailAppPassword = ReadRequired(configuration, nameof(GmailAppPassword), GmailAppPasswordPlaceholder, problems);
         string clientEmail = ReadOptional(configuration, nameof(ClientEmail), ClientEmailPlaceholder);
 
+        string[] industries = ReadList(configuration, nameof(Industries), DefaultIndustries, problems);
+        string[] regions = ReadList(configuration, nameof(Regions), DefaultRegions, problems);
+        string[] jobSites = ReadList(configuration, nameof(JobSites), DefaultJobSites, problems);
+
         if (gmailAppPassword.Length > 0)
         {
             string compactPassword = gmailAppPassword.Replace(" ", string.Empty, StringComparison.Ordinal);
@@ -116,6 +164,9 @@ public sealed record AppConfig
             GmailAddress = gmailAddress,
             GmailAppPassword = gmailAppPassword,
             ClientEmail = clientEmail,
+            Industries = industries,
+            Regions = regions,
+            JobSites = jobSites,
         };
     }
 
@@ -223,6 +274,54 @@ public sealed record AppConfig
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Reads an optional list such as <c>Industries</c>, <c>Regions</c> or <c>JobSites</c>. A JSON array of
+    /// strings, a single comma-separated string, or the absence of the key all work. Entries are trimmed,
+    /// blanks are dropped, duplicates are removed case-insensitively, and order is preserved. An absent or empty
+    /// list falls back to <paramref name="defaults"/>; a list that is present but has no usable entry is reported
+    /// as a problem.
+    /// </summary>
+    /// <param name="configuration">The loaded configuration root.</param>
+    /// <param name="key">The configuration key to read, for example <c>Industries</c>.</param>
+    /// <param name="defaults">The values to use when the key is absent.</param>
+    /// <param name="problems">Collects validation problems for a single consolidated error message.</param>
+    /// <returns>The configured values, or <paramref name="defaults"/> when the key is absent.</returns>
+    private static string[] ReadList(
+        IConfiguration configuration,
+        string key,
+        string[] defaults,
+        List<string> problems)
+    {
+        IConfigurationSection section = configuration.GetSection(key);
+        string? scalar = section.Value;
+
+        IEnumerable<string?> rawValues = scalar is not null
+            ? [scalar]
+            : section.GetChildren().Select(child => child.Value);
+
+        string[] values = rawValues
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .SelectMany(value => value!.Split(
+                ',',
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (values.Length > 0)
+        {
+            return values;
+        }
+
+        if (section.Exists())
+        {
+            problems.Add(
+                $"'{key}' is present but has no usable entries. Use a JSON array of strings such as " +
+                $"[\"BFSI\", \"Retail/QSR\"], or remove the key to use the built-in defaults.");
+        }
+
+        return defaults;
     }
 
     /// <summary>

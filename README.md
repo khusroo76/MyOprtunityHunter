@@ -40,7 +40,8 @@ Menu choice `1` builds a shortlist of problems that a **named report or survey a
 industry and one market, scored against your background. It is the raw material for LinkedIn posts, client
 conversations and proposal backgrounds.
 
-It asks two questions, with your usual answers as defaults:
+It asks two questions, with your usual answers as defaults (the numbered options come from `Industries` and
+`Regions` in `appsettings.json`; the built-in defaults are shown here):
 
 ```
 Industry:
@@ -112,9 +113,11 @@ report name and number before you publish one. The file is a shortlist to verify
 
 ## What the proposal module does
 
-1. **Hunts one opportunity.** It asks DeepSeek (`deepseek-chat`) for one realistic India digital transformation
-   consulting brief that fits the profile, using five labelled fields: `Client`, `Background`,
-   `Core Requirements`, `Budget Range`, `Deadline`.
+1. **Hunts one opportunity.** It asks DeepSeek (`deepseek-chat`) for one realistic digital transformation
+   consulting brief for the home market (the first entry of `Regions`, `India` by default), favouring the domains
+   in `Industries` and framed around one job site sampled from `JobSites`. The brief uses five labelled fields:
+   `Client`, `Background`, `Core Requirements`, `Budget Range`, `Deadline`. The job site is a label in the prompt
+   only — there is still no live portal search, and the console says so.
 2. **Drafts a proposal as JSON.** It sends that brief back to DeepSeek with hard rules: do not fabricate
    deliverables, prices or timelines, mark unknowns as `[TO BE CONFIRMED]`, leave `pricing` and `terms` as
    `[TO BE COMPLETED BY ME]`, keep the tone plain, and return only one JSON object with the keys `title`,
@@ -168,6 +171,26 @@ Then edit `appsettings.json`:
 | `GmailAddress` | The Gmail address that sends the email, e.g. `akmal@gmail.com` |
 | `GmailAppPassword` | The 16-character Google app password (not your Gmail password) |
 | `ClientEmail` | **Optional.** A default recipient. Leave it as `""` to be asked for an address at every run. |
+| `Industries` | **Optional.** The domains offered by the Problem Radar menu, in display order. Defaults: `["BFSI", "Retail/QSR", "Supply chain", "Enterprise IT modernization"]`. |
+| `Regions` | **Optional.** The markets offered by the Problem Radar menu. The **first** entry is also the market used for the opportunity brief. Defaults: `["India", "UAE", "KSA"]`. |
+| `JobSites` | **Optional.** The portals that frame the simulated opportunity brief; one is sampled per run. Defaults: `["GeM", "CPPP", "Upwork"]`. No live search happens yet. |
+
+The three list keys are optional and accept a JSON array or a single comma-separated string
+(`"Industries": "BFSI, Retail/QSR"`). Entries are trimmed, blanks dropped, duplicates removed
+case-insensitively, and order preserved. Leave a key out — or leave it as `[]` — to use the built-in defaults;
+a key that is present but has no usable entry (for example `["", "  "]`) is reported as a configuration error.
+
+```json
+{
+  "DeepSeekApiKey": "sk-...",
+  "GmailAddress": "akmal@gmail.com",
+  "GmailAppPassword": "abcd efgh ijkl mnop",
+  "ClientEmail": "",
+  "Industries": ["BFSI", "Retail/QSR", "Supply chain"],
+  "Regions": ["India", "UAE"],
+  "JobSites": ["GeM", "CPPP"]
+}
+```
 
 At startup `AppConfig.Load()` validates the three required values. If one is missing, blank, still contains the
 example placeholder (`sk-your-key-here`, `your-email@gmail.com`, `your-16-char-app-password`), or the app password
@@ -373,7 +396,7 @@ ShapeCrawler 0.80 and later ship only a `net10.0` asset, which a `net8.0` projec
 | File | Responsibility |
 | --- | --- |
 | `Program.cs` | Orchestration only: load config, show the module menu, resolve the recipient, run the Problem Radar or hunt one opportunity, parse the JSON proposal, review loop, generate documents, send. |
-| `AppConfig.cs` | Strongly typed `record` for the settings (with an optional default recipient), validated loading from `appsettings.json`, and the shared email sanity check. |
+| `AppConfig.cs` | Strongly typed `record` for the settings (with an optional default recipient and the optional `Industries` / `Regions` / `JobSites` lists), validated loading from `appsettings.json`, and the shared email sanity check. |
 | `DeepSeekClient.cs` | Thin `HttpClient` wrapper around `https://api.deepseek.com/v1/chat/completions` (`deepseek-chat`), one public `ChatAsync`. |
 | `ProblemItem.cs` | `sealed record` for one evidence-backed problem: description, source, data point, industry, region, match rationale, match score and suggested hook. |
 | `ProblemRadarService.cs` | Research prompt with the anti-fabrication rules and the baked-in profile, `snake_case` JSON parsing that strips code fences, and the evidence filter (data point required, source must carry a year). |
@@ -411,6 +434,7 @@ ShapeCrawler 0.80 and later ship only a `net10.0` asset, which a `net8.0` projec
 | --- | --- |
 | `Configuration file 'appsettings.json' was not found` | Run `cp appsettings.example.json appsettings.json` from the project folder and fill it in. |
 | `still contains the example placeholder value` | A key still holds the example text; replace it with your real value. |
+| `'Industries' is present but has no usable entries` | The list key exists but every entry is blank or not a string. Use `["BFSI", "Retail/QSR"]` or remove the key. |
 | `[error] '...' is not a plausible email address` | A `--to` argument or typed address is malformed. Use one `@` and a dotted domain, e.g. `priya@acme.com`. |
 | `'GmailAppPassword' must be the 16-character Google app password` | Use the app password from <https://myaccount.google.com/apppasswords>, not your Gmail login password. |
 | `DeepSeek returned HTTP 401` | The API key is wrong, revoked, or has no credit. |

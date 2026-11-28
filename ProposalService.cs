@@ -14,23 +14,53 @@ public sealed class ProposalService
         """;
 
     /// <summary>
-    /// Builds the prompt that asks DeepSeek for one realistic India digital transformation opportunity brief.
+    /// Builds the prompt that asks DeepSeek for one realistic digital transformation opportunity brief.
     /// </summary>
+    /// <param name="domains">
+    /// The domains to favour, normally <see cref="AppConfig.Industries"/>. Ignored when null or empty.
+    /// </param>
+    /// <param name="region">The market to place the opportunity in. Defaults to <c>India</c> when blank.</param>
+    /// <param name="jobSite">
+    /// The job site that frames the brief, for example <c>GeM</c>. It is a label in the prompt only: the brief stays
+    /// simulated and no portal is searched.
+    /// </param>
     /// <returns>The prompt text.</returns>
-    public string BuildOpportunityPrompt()
+    public string BuildOpportunityPrompt(
+        IReadOnlyList<string>? domains = null,
+        string? region = null,
+        string? jobSite = null)
     {
+        string targetRegion = string.IsNullOrWhiteSpace(region) ? "India" : region.Trim();
+
+        var guidance = new List<string>();
+        if (domains is { Count: > 0 })
+        {
+            guidance.Add($"Favour these domains, in this order: {string.Join(", ", domains)}.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(jobSite))
+        {
+            guidance.Add(
+                $"Frame it as an opportunity of the kind advertised on {jobSite.Trim()}, without inventing a " +
+                "tender reference number, a portal URL or a publication date.");
+        }
+
+        string extraGuidance = guidance.Count == 0
+            ? string.Empty
+            : "Extra constraints: " + string.Join(" ", guidance) + Environment.NewLine;
+
         return $"""
             You are a bid analyst helping an independent consultant decide which opportunity to pursue.
 
             Consultant profile:
             {ConsultantProfile}
 
-            Task: describe exactly ONE realistic digital transformation consulting opportunity in India that fits
+            Task: describe exactly ONE realistic digital transformation consulting opportunity in {targetRegion} that fits
             this profile. Make it specific: name the kind of client (for example a mid-sized private bank, a state
             PSU, a retail chain, or a logistics operator), state the business problem, and outline a plausible
             scope of work. Keep the whole answer under 250 words.
 
-            Output rules:
+            {extraGuidance}Output rules:
             - Use exactly these five labels, in this order, each on its own line.
             - No preamble, no closing commentary, no markdown headings, no markdown bold, no bullets before labels.
             - Each of Client, Background, Budget Range and Deadline must be a single line.
