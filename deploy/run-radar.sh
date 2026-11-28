@@ -6,6 +6,8 @@
 #   1) industry -> first entry of "Industries" in appsettings.json
 #   1) region   -> first entry of "Regions" in appsettings.json
 # Change the answers (or reorder the lists) to change what runs every day.
+#
+# Environment. launchd does not pass your shell through, so change the defaults here for the scheduled job:
 #   OH_ATTEMPTS    how many times to retry an empty or failed radar run (default 2)
 #   OH_RETRY_DELAY seconds to wait between attempts (default 60)
 set -u
