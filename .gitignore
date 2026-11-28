@@ -1,0 +1,15 @@
+# Local configuration with real secrets - never commit this
+appsettings.json
+
+# Build output
+bin/
+obj/
+
+# Generated proposal documents (DOCX/PPTX are rebuilt on every approved run)
+output/
+
+# IDE and OS noise
+.vs/
+.vscode/
+*.user
+.DS_Store
