@@ -348,6 +348,23 @@ Exit codes:
 A failed send prints the full exception message and **does not** report success. A document generation failure
 never changes the exit code by itself: it prints a warning, the other file (or a text-only email) is still sent.
 
+## Run it once a day on macOS
+
+The repo ships a `launchd` installer that publishes a self-contained build and runs the **Problem Radar** every day
+at 08:00 local time:
+
+```sh
+zsh deploy/install-macos.sh                                # 08:00 daily
+RADAR_HOUR=6 RADAR_MINUTE=30 zsh deploy/install-macos.sh    # 06:30 daily
+```
+
+It answers the industry and region prompts with option `1` (the first entry of `Industries` / `Regions` in
+`appsettings.json`), writes `output/problem_radar_<industry>_<region>_<yyyymmdd>.md`, and never sends email. The
+proposal module stays interactive on purpose: it will not send without an explicit `ok`.
+
+Where the files land, why the runtime lives in `~/Library/Application Support/OpportunityHunter`, how to change the
+time, the retry settings, the logs and the uninstall steps are all in [`deploy/DEPLOY.md`](deploy/DEPLOY.md).
+
 ## How to test safely
 
 - Set `ClientEmail` to **your own address** first, and use a Gmail account whose app password you control.
@@ -407,6 +424,7 @@ ShapeCrawler 0.80 and later ship only a `net10.0` asset, which a `net8.0` projec
 | `EmailService.cs` | MailKit Gmail send over `smtp.gmail.com:587` with STARTTLS, from `Md. Akmal Hussain`; plain text plus optional DOCX/PPTX attachments. |
 | `Opportunity.cs` | `record Opportunity` with Client, Background, Core Requirements, Budget Range, Deadline, plus label parsing. |
 | `appsettings.example.json` | Template with placeholder values; copy it to `appsettings.json`. |
+| `deploy/` | macOS daily-run installer, `launchd` wrapper and deployment notes (`deploy/DEPLOY.md`). Not part of the .NET build. |
 | `.gitignore` | Keeps `appsettings.json`, `bin/`, `obj/` and `output/` out of git. |
 
 ## What is NOT implemented yet
@@ -416,8 +434,9 @@ ShapeCrawler 0.80 and later ship only a `net10.0` asset, which a `net8.0` projec
   it publicly.
 - **Web search.** The radar's "search query" is a prompt line, not a search engine call, so it cannot discover a
   report the model has never seen.
-- **Radar history and dedupe.** Each run writes a new dated file; there is no comparison with the previous radar,
-  no de-duplication across runs and no scheduling.
+- **Radar history and dedupe.** Each run writes a new dated file; there is no comparison with the previous radar and
+  no de-duplication across runs. Scheduling is not built into the app either — `deploy/install-macos.sh` only wraps
+  the radar in a daily `launchd` job.
 - **Real tender data source.** The opportunity is simulated by the model. There is no GeM or CPPP search, no
   scraping and no portal integration (this is marked `TODO` in `Program.cs`).
 - **PDF output.** Only DOCX and PPTX are generated. There is no PDF conversion step.
